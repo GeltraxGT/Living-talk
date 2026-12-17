@@ -1,0 +1,1098 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Living Talk — 3D multiplayer</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; background: #87b5d6; }
+  #scene { position: fixed; inset: 0; }
+  .panel { position: fixed; background: rgba(255,253,248,.94); border: 1px solid #e3e0d5; border-radius: 12px; padding: 12px 14px; }
+  #top { top: 12px; left: 12px; max-width: 310px; }
+  #top h1 { margin: 0; font-size: 18px; color: #143e32; }
+  #top p { margin: 4px 0 8px; font-size: 13px; color: #555; }
+  #topic { background: #eef6ee; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin: 8px 0; }
+  #topic b { color: #143e32; }
+  #topic button, .variants button { padding: 6px 10px; border-radius: 999px; border: 1px solid #ccc; background: #fff; cursor: pointer; font-size: 13px; }
+  #topic button { margin-top: 6px; }
+  .variants { display: flex; gap: 6px; flex-wrap: wrap; }
+  .variants button.on { background: #143e32; color: #fff; border-color: #143e32; }
+  #players { top: 12px; right: 12px; font-size: 13px; min-width: 180px; }
+  #players b { color: #143e32; }
+  #status { font-weight: 600; }
+  #status.live { color: #2e9e6b; } #status.off { color: #b06a00; }
+  #spot { margin-top: 8px; font-size: 13px; color: #143e32; font-weight: 600; }
+  #chat { left: 12px; bottom: 12px; width: min(440px, calc(100vw - 24px)); }
+  #log { height: 100px; overflow-y: auto; font-size: 13px; display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+  #log b { color: #143e32; }
+  #reacts { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  #reacts button { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid #ddd; background: #fff; cursor: pointer; color: #143e32; }
+  #gestures { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  #gestures button { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 6px 10px; border-radius: 999px; border: 1px solid #ddd; background: #fff; cursor: pointer; color: #143e32; }
+  #gestures button:hover { background: #eef6ee; border-color: #143e32; }
+  #gestures button .key, #cgestures button .key { font-size: 11px; color: #888; border: 1px solid #ddd; border-radius: 4px; padding: 0 4px; line-height: 1.5; }
+  #chat form { display: flex; gap: 8px; }
+  #chat input { flex: 1; padding: 9px; border: 1px solid #ccc; border-radius: 8px; font-size: 14px; }
+  #chat button.send { padding: 9px 14px; border: 0; border-radius: 8px; background: #143e32; color: #fff; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  #hint { right: 12px; bottom: 12px; font-size: 12px; color: #555; max-width: 230px; }
+  #prompt { left: 50%; bottom: 160px; transform: translateX(-50%); padding: 8px 14px; font-size: 14px; display: none; align-items: center; gap: 8px; }
+  #prompt.show { display: inline-flex; }
+  .bubble { position: fixed; transform: translate(-50%, -100%); background: #fff; border: 1px solid #ddd; border-radius: 12px; padding: 5px 9px; font-size: 13px; max-width: 220px; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none; }
+  .bubble::after { content: ""; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent; border-top-color: #fff; border-bottom: 0; }
+  .float-emoji { position: fixed; transform: translate(-50%, -100%); font-size: 30px; pointer-events: none; display: none; }
+  .float-emoji .lt-icon { color: #143e32; background: #fff; border-radius: 50%; padding: 4px; border: 1px solid #ddd; }
+  #create { position: fixed; inset: 0; background: rgba(20,40,30,.45); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  #create .box { background: #fffdf8; border-radius: 16px; padding: 20px; width: min(880px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow-y: auto; }
+  .create-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; margin-top: 4px; }
+  .create-preview { position: sticky; top: 0; }
+  #previewWrap { height: 340px; border-radius: 12px; overflow: hidden; border: 1px solid #e3e0d5; background: #e9efe9; }
+  #previewCanvas { display: block; width: 100%; height: 100%; }
+  .preview-cap { font-size: 12px; color: #777; text-align: center; margin-top: 6px; }
+  @media (max-width: 720px) {
+    .create-grid { grid-template-columns: 1fr; }
+    .create-preview { position: static; order: -1; }
+    #previewWrap { height: 260px; }
+  }
+  #create h2 { margin: 0 0 4px; color: #143e32; }
+  #create p { margin: 0 0 12px; font-size: 13px; color: #555; }
+  #create label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
+  #create input[type=text] { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .row button { padding: 7px 12px; border-radius: 999px; border: 1px solid #ccc; background: #fff; cursor: pointer; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+  .row button.on { background: #143e32; color: #fff; border-color: #143e32; }
+  .sw { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; outline: 1px solid #ccc; cursor: pointer; padding: 0; }
+  .sw.on { outline: 2px solid #143e32; }
+  #enter { width: 100%; margin-top: 18px; padding: 12px; border: 0; border-radius: 10px; background: #143e32; color: #fff; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  #create .note { font-size: 12px; color: #777; margin-top: 8px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.js",
+  "@restless/client": "/vendor/client/src/index.js",
+  "@restless/protocol": "/vendor/protocol/src/index.js"
+} }
+</script>
+</head>
+<body>
+<div id="scene"></div>
+
+<div id="top" class="panel">
+  <h1>Living Talk</h1>
+  <p>Free hangout · walk, talk, wave. No winners, no tasks — just the town and the people in it.</p>
+  <div id="topic"><b>Topic:</b> <span id="topicText"></span><br><button id="newTopic">New topic</button></div>
+  <div class="variants" id="variants"></div>
+</div>
+
+<div id="players" class="panel"><span class="lt-players-head"><b>In the town</b></span> <span id="status" class="off">○ connecting…</span><div id="plist"></div>
+  <div class="spot-list" id="spots"></div>
+  <div id="spot"></div>
+</div>
+<div id="prompt" class="panel">Near <span id="nearName"></span> — press <b>E</b> to wave</div>
+<div id="chat" class="panel">
+  <div id="log"></div>
+  <div id="reacts"></div>
+  <div id="gestures"></div>
+  <form id="form"><input id="text" placeholder="Say something to the town…" autocomplete="off"><button class="send">Send</button></form>
+</div>
+<div id="hint" class="panel">Move: <b>W A S D / arrows</b> · Run: <b>Shift</b><br>Wave: <b>E</b> near someone · Spin: <b>Q</b><br>Gestures: <b>1–8</b> · React: tap a reaction · Drag to look around</div>
+
+<div id="create"><div class="box">
+  <h2>Create your character</h2>
+  <p>Your look is live — everyone in town sees it. Change it any time from the town (top-left).</p>
+  <div class="create-grid">
+    <div class="create-form">
+      <label>Your name</label>
+      <input type="text" id="cname" value="Geltrax" maxlength="20">
+      <label>Gender</label><div class="row" id="cgender"></div>
+      <label>Style presets</label><div class="row" id="cpresets"></div>
+      <label>Skin</label><div class="row" id="cskin"></div>
+      <label>Hair style</label><div class="row" id="chair"></div>
+      <label>Hair colour</label><div class="row" id="chairColor"></div>
+      <label>Eyebrows</label><div class="row" id="ceyebrows"></div>
+      <label>Eyes</label><div class="row" id="ceyes"></div>
+      <label>Mouth</label><div class="row" id="cmouth"></div>
+      <label>Face</label><div class="row" id="cface"></div>
+      <label>Body</label><div class="row" id="cbody"></div>
+      <label>Height</label><div class="row" id="cheight"></div>
+      <label>Top</label><div class="row" id="ctop"></div>
+      <label>Bottom</label><div class="row" id="cbottom"></div>
+      <label>Hat / accessory</label><div class="row" id="chat2"></div>
+      <label>Glasses</label><div class="row" id="cglasses"></div>
+      <label>Earrings</label><div class="row" id="cearrings"></div>
+      <label>Chain</label><div class="row" id="cchain"></div>
+      <label>Backpack</label><div class="row" id="cbackpack"></div>
+      <label>Try a gesture</label><div class="row" id="cgestures"></div>
+    </div>
+    <div class="create-preview">
+      <div id="previewWrap"><canvas id="previewCanvas"></canvas></div>
+      <div class="preview-cap">Live preview — your character, turning slowly</div>
+    </div>
+  </div>
+  <button id="enter">Enter the town</button>
+  <div class="note" id="createNote">Connecting to the live town…</div>
+  <div class="note">Your name and look are saved only in this browser — nothing else is stored. No account, no backend needed to play.</div>
+</div></div>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ===========================================================================
+// Module loading: try the modular lanes first (game/src/*.js, served by the
+// server at /src/*.js). If they cannot load (e.g. the page was opened as a
+// file without the server), fall back to the compact inline builders below
+// so the game still works offline with bots.
+// ===========================================================================
+
+// --- fallback town (simple version of the old single-file town) ---
+function fallbackCreateTown(THREE) {
+  const group = new THREE.Group();
+  const colliders = [];
+  function box(w, h, d, color, x, y, z, collide = true) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color }));
+    m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; group.add(m);
+    if (collide) colliders.push({ x, z, hx: w / 2, hz: d / 2 });
+    return m;
+  }
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ color: 0x7fae6e }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; group.add(ground);
+  const plaza = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.MeshStandardMaterial({ color: 0xd8cfb8 }));
+  plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.02; plaza.receiveShadow = true; group.add(plaza);
+  function building(x, z, w, h, d, color) {
+    box(w, h, d, color, x, h / 2, z);
+    const winMat = new THREE.MeshStandardMaterial({ color: 0xffe9a8, emissive: 0x554411, emissiveIntensity: 0.4 });
+    for (let fy = 1; fy < h; fy += 2.2) for (let fx = -w / 2 + 1; fx < w / 2; fx += 2)
+      for (const s of [-1, 1]) {
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.1), winMat);
+        win.position.set(x + fx, fy + 0.8, z + s * (d / 2 + 0.06));
+        if (s < 0) win.rotation.y = Math.PI; group.add(win);
+      }
+  }
+  building(-20, -18, 10, 12, 9, 0xc96f4a); building(-20, 16, 9, 8, 9, 0x4a7a96);
+  building(20, -18, 11, 15, 9, 0x8a6f9e); building(20, 16, 9, 10, 9, 0x5a8a6a);
+  building(0, -28, 14, 9, 8, 0xb8a24a); building(-32, 0, 8, 7, 10, 0x9e6a4a); building(32, 0, 8, 11, 10, 0x6a7a9e);
+  function tree(x, z) {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2, 8), new THREE.MeshStandardMaterial({ color: 0x6b4a2a }));
+    trunk.position.set(x, 1, z); trunk.castShadow = true; group.add(trunk);
+    const top = new THREE.Mesh(new THREE.ConeGeometry(1.8, 4, 8), new THREE.MeshStandardMaterial({ color: 0x2e7a4a }));
+    top.position.set(x, 4, z); top.castShadow = true; group.add(top);
+    colliders.push({ x, z, hx: 0.6, hz: 0.6 });
+  }
+  [[-12, -8], [12, -8], [-12, 8], [12, 8], [-8, -24], [8, 24], [-28, -8], [28, 8]].forEach(([x, z]) => tree(x, z));
+  const fountain = new THREE.Mesh(new THREE.CylinderGeometry(3, 3.4, 0.9, 20), new THREE.MeshStandardMaterial({ color: 0x9aa5ad }));
+  fountain.position.set(0, 0.45, 0); fountain.castShadow = true; group.add(fountain);
+  colliders.push({ x: 0, z: 0, hx: 3.4, hz: 3.4 });
+  const water = new THREE.Mesh(new THREE.CircleGeometry(2.7, 20), new THREE.MeshStandardMaterial({ color: 0x4aa8d8 }));
+  water.rotation.x = -Math.PI / 2; water.position.set(0, 0.92, 0); group.add(water);
+  return {
+    group, colliders,
+    spots: [{ name: 'Fountain', x: 0, z: 0, r: 7 }, { name: 'Park', x: -12, z: 8, r: 6 }, { name: 'Café corner', x: 20, z: -12, r: 6 }],
+    update() {},
+  };
+}
+
+// --- fallback character (simple version of the old single-file character) ---
+function fallbackMakeCharacter(THREE, lk) {
+  const g = new THREE.Group();
+  const topMat = new THREE.MeshStandardMaterial({ color: lk.top });
+  const skinMat = new THREE.MeshStandardMaterial({ color: lk.skin });
+  const hairMat = new THREE.MeshStandardMaterial({ color: lk.hairColor });
+  const botMat = new THREE.MeshStandardMaterial({ color: lk.bottom });
+  const female = lk.gender === 'female';
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.7, 4, 12), topMat);
+  body.position.y = 1.05;
+  // Body build: slim narrows, heavy widens; unknown/missing values stay fit.
+  body.scale.x = (female ? 0.88 : 1.05) * (lk.body === 'slim' ? 0.9 : lk.body === 'heavy' ? 1.18 : 1);
+  body.castShadow = true; g.add(body);
+  if (female) { const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.7, 12), botMat); skirt.position.y = 0.55; g.add(skirt); }
+  else for (const s of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.55, 0.22), botMat); leg.position.set(s * 0.2, 0.28, 0); g.add(leg); }
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12), skinMat);
+  head.position.y = 2.05; head.castShadow = true; g.add(head);
+  for (const s of [-1, 1]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshStandardMaterial({ color: 0x222222 })); eye.position.set(s * 0.14, 2.08, 0.34); g.add(eye); }
+  // Hair — unknown/new styles fall back to the short cap so the fallback
+  // never crashes on a look the expanded characters module produced.
+  const style = lk.hairStyle || 'short';
+  const h = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 12, 0, Math.PI * 2, 0, style === 'buzz' ? Math.PI * 0.4 : Math.PI * 0.55), hairMat); h.position.y = 2.1; g.add(h);
+  if (style === 'long') { const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.14), hairMat); back.position.set(0, 1.7, -0.32); g.add(back); }
+  else if (style === 'bun') { const bun = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), hairMat); bun.position.set(0, 2.5, -0.05); g.add(bun); }
+  else if (style === 'ponytail') { const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.6, 0.14), hairMat); tail.position.set(0, 1.85, -0.38); g.add(tail); }
+  else if (style === 'mohawk') { const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.28, 0.7), hairMat); ridge.position.set(0, 2.45, 0); g.add(ridge); }
+  else if (style === 'curly') { for (const [cx, cy, cz] of [[-0.3, 2.3, 0.1], [0.3, 2.3, 0.1], [0, 2.42, -0.15]]) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), hairMat); c.position.set(cx, cy, cz); g.add(c); } }
+  else if (style === 'spiky') { for (const [sx, sz] of [[-0.18, 0.05], [0, 0.12], [0.18, 0.05]]) { const spike = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 8), hairMat); spike.position.set(sx, 2.48, sz); g.add(spike); } }
+  if (lk.hat === 'cap') { const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.42, 0.18, 16), new THREE.MeshStandardMaterial({ color: 0x143e32 })); cap.position.y = 2.42; g.add(cap); }
+  else if (lk.hat === 'party') { const cone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.65, 12), new THREE.MeshStandardMaterial({ color: 0xf2c14e })); cone.position.y = 2.6; g.add(cone); }
+  else if (lk.hat === 'beanie') {
+    const bean = new THREE.Mesh(new THREE.SphereGeometry(0.41, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), new THREE.MeshStandardMaterial({ color: 0xd84a6a })); bean.position.y = 2.28; g.add(bean);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.43, 0.12, 16), new THREE.MeshStandardMaterial({ color: 0xb03a55 })); brim.position.y = 2.3; g.add(brim);
+  } else if (lk.hat === 'headphones') {
+    for (const s of [-1, 1]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12), new THREE.MeshStandardMaterial({ color: 0x222222 })); cup.rotation.z = Math.PI / 2; cup.position.set(s * 0.4, 2.05, 0); g.add(cup); }
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.045, 8, 16, Math.PI), new THREE.MeshStandardMaterial({ color: 0x222222 })); band.position.y = 2.08; g.add(band);
+  }
+  // Glasses, backpack and height are honoured where cheap; the other new
+  // face fields (eyebrows / eyes / mouth / face) and earrings / chain are
+  // safely ignored by this fallback.
+  if (lk.glasses === 'round') { for (const s of [-1, 1]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.015, 6, 14), new THREE.MeshStandardMaterial({ color: 0x222222 })); ring.position.set(s * 0.14, 2.08, 0.36); g.add(ring); } }
+  else if (lk.glasses === 'shades') { for (const s of [-1, 1]) { const lens = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.03), new THREE.MeshStandardMaterial({ color: 0x111111 })); lens.position.set(s * 0.14, 2.08, 0.36); g.add(lens); } }
+  if (lk.backpack === 'pack') { const pack = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.25), new THREE.MeshStandardMaterial({ color: 0x8a6f9e })); pack.position.set(0, 1.15, -0.56); g.add(pack); }
+  g.scale.y = lk.height === 'short' ? 0.92 : lk.height === 'tall' ? 1.08 : 1;
+  const armX = female ? 0.52 : 0.58;
+  const armL = new THREE.Group(); armL.position.set(-armX, 1.56, 0); g.add(armL);
+  const armR = new THREE.Group(); armR.position.set(armX, 1.56, 0); g.add(armR);
+  for (const arm of [armL, armR]) { const a = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.55, 4, 8), skinMat); a.position.y = -0.36; arm.add(a); }
+  const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sprite.scale.set(2.4, 0.6, 1);
+  // Keep the label clear of the tallest hat: party cone tip ~2.93, beanie ~2.7.
+  sprite.position.y = lk.hat === 'party' ? 3.3 : lk.hat === 'beanie' ? 3.05 : 2.9; g.add(sprite);
+  function setName(name) {
+    ctx.clearRect(0, 0, 256, 64);
+    ctx.fillStyle = 'rgba(20,62,50,.85)'; ctx.beginPath(); ctx.roundRect(28, 8, 200, 44, 22); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 26px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(name, 128, 32); tex.needsUpdate = true;
+  }
+  return { group: g, armL, armR, legL: null, legR: null, walkPhase: Math.random() * 6, waving: 0, spinning: 0, setName, dispose() { if (g.parent) g.parent.remove(g); } };
+}
+function fallbackAnimate(c, dt, moving) {
+  if (moving) {
+    c.walkPhase += dt * 10;
+    const s = Math.sin(c.walkPhase);
+    c.group.position.y = Math.abs(s) * 0.08;
+    c.armL.rotation.x = s * 0.6; c.armR.rotation.x = -s * 0.6;
+  } else {
+    c.group.position.y *= 0.9; c.armL.rotation.x *= 0.9;
+    if (c.waving <= 0) c.armR.rotation.x *= 0.9;
+  }
+  if (c.waving > 0) { c.waving = Math.max(0, c.waving - dt); c.armR.rotation.x = 0; c.armR.rotation.z = -2.4; }
+  else c.armR.rotation.z *= 0.9;
+}
+const FALLBACK_PRESETS = [
+  { name: 'Forest', look: { gender: 'male', skin: '#f2c9a0', hairColor: '#222222', hairStyle: 'short', top: '#2e7a4a', bottom: '#143e32', hat: 'cap', eyebrows: 'straight', eyes: 'round', mouth: 'smile', face: 'none', body: 'fit', height: 'normal', glasses: 'none', earrings: 'none', chain: 'none', backpack: 'none' } },
+  { name: 'Sunset', look: { gender: 'female', skin: '#e8b88a', hairColor: '#c96f4a', hairStyle: 'long', top: '#c96f4a', bottom: '#333a4a', hat: 'none', eyebrows: 'arched', eyes: 'happy', mouth: 'smile', face: 'blush', body: 'slim', height: 'normal', glasses: 'none', earrings: 'none', chain: 'none', backpack: 'none' } },
+  { name: 'Ocean', look: { gender: 'male', skin: '#c98d5f', hairColor: '#6b4a2a', hairStyle: 'short', top: '#4a7a96', bottom: '#143e32', hat: 'none', eyebrows: 'soft', eyes: 'round', mouth: 'flat', face: 'none', body: 'fit', height: 'tall', glasses: 'round', earrings: 'none', chain: 'none', backpack: 'none' } },
+  { name: 'Berry', look: { gender: 'female', skin: '#f2c9a0', hairColor: '#f2c14e', hairStyle: 'bun', top: '#8a6f9e', bottom: '#5a3a6e', hat: 'party', eyebrows: 'soft', eyes: 'happy', mouth: 'grin', face: 'freckles', body: 'slim', height: 'short', glasses: 'none', earrings: 'stud', chain: 'none', backpack: 'none' } },
+  { name: 'Baddie', look: { gender: 'female', skin: '#e8b88a', hairColor: '#222222', hairStyle: 'long', top: '#d84a6a', bottom: '#222222', hat: 'none', eyebrows: 'bold', eyes: 'wink', mouth: 'grin', face: 'blush', body: 'slim', height: 'tall', glasses: 'shades', earrings: 'hoop', chain: 'gold', backpack: 'none' } },
+  { name: 'Cool', look: { gender: 'male', skin: '#f2c9a0', hairColor: '#222222', hairStyle: 'spiky', top: '#333a4a', bottom: '#143e32', hat: 'none', eyebrows: 'straight', eyes: 'sleepy', mouth: 'flat', face: 'none', body: 'fit', height: 'normal', glasses: 'shades', earrings: 'none', chain: 'silver', backpack: 'none' } },
+  { name: 'Gang', look: { gender: 'male', skin: '#c98d5f', hairColor: '#222222', hairStyle: 'buzz', top: '#222222', bottom: '#333a4a', hat: 'cap', eyebrows: 'bold', eyes: 'round', mouth: 'flat', face: 'none', body: 'heavy', height: 'tall', glasses: 'none', earrings: 'stud', chain: 'gold', backpack: 'pack' } },
+  { name: 'Slim', look: { gender: 'female', skin: '#f2c9a0', hairColor: '#c96f4a', hairStyle: 'ponytail', top: '#4a7a96', bottom: '#5a3a6e', hat: 'none', eyebrows: 'arched', eyes: 'happy', mouth: 'smile', face: 'freckles', body: 'slim', height: 'tall', glasses: 'round', earrings: 'stud', chain: 'none', backpack: 'none' } },
+  { name: 'Chubby', look: { gender: 'male', skin: '#e8b88a', hairColor: '#6b4a2a', hairStyle: 'curly', top: '#2e7a4a', bottom: '#6b4a2a', hat: 'beanie', eyebrows: 'soft', eyes: 'happy', mouth: 'grin', face: 'blush', body: 'heavy', height: 'short', glasses: 'none', earrings: 'none', chain: 'none', backpack: 'pack' } },
+];
+
+// --- load the modular lanes (best effort) ---
+// Fallback palettes / option lists, used when the characters module has not
+// landed its expansion yet (or fails to load). A module list wins only when
+// it is at least as long as the fallback — an older 4-skin / 3-style module
+// must not shrink the creation form.
+const FB_SKINS = ['#ffe0bd', '#f2c9a0', '#e8b88a', '#d9a06b', '#c98d5f', '#a06a3f', '#8a5a3b', '#5c3a21'];
+const FB_HAIR_COLORS = ['#222222', '#6b4a2a', '#c96f4a', '#f2c14e', '#4a7a96', '#8a6f9e', '#d84a6a', '#e8e4d8'];
+const FB_TOPS = ['#2e7a4a', '#c96f4a', '#4a7a96', '#8a6f9e', '#b8a24a', '#d84a6a', '#143e32', '#e8e4d8', '#333a4a', '#f2c14e'];
+const FB_BOTTOMS = ['#143e32', '#333a4a', '#6b4a2a', '#5a3a6e', '#222222', '#4a7a96', '#c96f4a', '#8a5a3b'];
+const FB_HAIR_STYLES = ['short', 'long', 'bun', 'curly', 'mohawk', 'ponytail', 'buzz', 'spiky'];
+const FB_HATS = ['none', 'cap', 'party', 'beanie', 'headphones'];
+const FB_EYEBROWS = ['soft', 'bold', 'arched', 'straight'];
+const FB_EYES = ['round', 'happy', 'wink', 'sleepy'];
+const FB_MOUTHS = ['smile', 'grin', 'flat', 'open'];
+const FB_FACES = ['none', 'blush', 'freckles'];
+const FB_BODIES = ['slim', 'fit', 'heavy'];
+const FB_HEIGHTS = ['short', 'normal', 'tall'];
+const FB_GLASSES = ['none', 'round', 'shades'];
+const FB_EARRINGS = ['none', 'stud', 'hoop'];
+const FB_CHAINS = ['none', 'gold', 'silver'];
+const FB_BACKPACKS = ['none', 'pack'];
+const takeList = (mod, fb) => (Array.isArray(mod) && mod.length >= fb.length ? mod : fb);
+let createTown = fallbackCreateTown;
+let makeCharacter = fallbackMakeCharacter;
+let animateCharacter = fallbackAnimate;
+let PRESETS = FALLBACK_PRESETS;
+let SKINS = FB_SKINS;
+let HAIR_COLORS = FB_HAIR_COLORS;
+let TOPS = FB_TOPS;
+let BOTTOMS = FB_BOTTOMS;
+let HAIR_STYLES = FB_HAIR_STYLES;
+let HATS = FB_HATS;
+let EYEBROWS = FB_EYEBROWS;
+let EYES = FB_EYES;
+let MOUTHS = FB_MOUTHS;
+let FACES = FB_FACES;
+let BODIES = FB_BODIES;
+let HEIGHTS = FB_HEIGHTS;
+let GLASSES = FB_GLASSES;
+let EARRINGS = FB_EARRINGS;
+let CHAINS = FB_CHAINS;
+let BACKPACKS = FB_BACKPACKS;
+let icon = () => '';
+let REACTION_ICONS = {};
+let SPOT_ICONS = {};
+let connectLiveFn = null;
+let charModule = null; // characters.js exports, when it loads (lane (a) owns GESTURES / playGesture there)
+{
+  const [townR, charR, uiR, netR] = await Promise.allSettled([
+    import('./src/town.js'), import('./src/characters.js'), import('./src/ui.js'), import('./src/net.js'),
+  ]);
+  if (townR.status === 'fulfilled' && townR.value.createTown) createTown = townR.value.createTown;
+  if (charR.status === 'fulfilled') {
+    charModule = charR.value;
+    if (charR.value.makeCharacter) makeCharacter = charR.value.makeCharacter;
+    if (charR.value.animateCharacter) animateCharacter = charR.value.animateCharacter;
+    if (charR.value.PRESETS) PRESETS = takeList(charR.value.PRESETS, FALLBACK_PRESETS);
+    if (charR.value.SKINS) SKINS = takeList(charR.value.SKINS, FB_SKINS);
+    if (charR.value.HAIR_COLORS) HAIR_COLORS = takeList(charR.value.HAIR_COLORS, FB_HAIR_COLORS);
+    if (charR.value.TOPS) TOPS = takeList(charR.value.TOPS, FB_TOPS);
+    if (charR.value.BOTTOMS) BOTTOMS = takeList(charR.value.BOTTOMS, FB_BOTTOMS);
+    if (charR.value.HAIR_STYLES) HAIR_STYLES = takeList(charR.value.HAIR_STYLES, FB_HAIR_STYLES);
+    if (charR.value.HATS) HATS = takeList(charR.value.HATS, FB_HATS);
+    if (charR.value.EYEBROWS) EYEBROWS = takeList(charR.value.EYEBROWS, FB_EYEBROWS);
+    if (charR.value.EYES) EYES = takeList(charR.value.EYES, FB_EYES);
+    if (charR.value.MOUTHS) MOUTHS = takeList(charR.value.MOUTHS, FB_MOUTHS);
+    if (charR.value.FACES) FACES = takeList(charR.value.FACES, FB_FACES);
+    if (charR.value.BODIES) BODIES = takeList(charR.value.BODIES, FB_BODIES);
+    if (charR.value.HEIGHTS) HEIGHTS = takeList(charR.value.HEIGHTS, FB_HEIGHTS);
+    if (charR.value.GLASSES) GLASSES = takeList(charR.value.GLASSES, FB_GLASSES);
+    if (charR.value.EARRINGS) EARRINGS = takeList(charR.value.EARRINGS, FB_EARRINGS);
+    if (charR.value.CHAINS) CHAINS = takeList(charR.value.CHAINS, FB_CHAINS);
+    if (charR.value.BACKPACKS) BACKPACKS = takeList(charR.value.BACKPACKS, FB_BACKPACKS);
+  }
+  if (uiR.status === 'fulfilled') {
+    if (uiR.value.icon) icon = uiR.value.icon;
+    if (uiR.value.REACTION_ICONS) REACTION_ICONS = uiR.value.REACTION_ICONS;
+    if (uiR.value.SPOT_ICONS) SPOT_ICONS = uiR.value.SPOT_ICONS;
+    if (uiR.value.CSS) { const st = document.createElement('style'); st.textContent = uiR.value.CSS; document.head.appendChild(st); }
+  }
+  if (netR.status === 'fulfilled' && netR.value.connectLive) connectLiveFn = netR.value.connectLive;
+}
+
+// ---------- gestures ----------
+// Contract with lane (a): characters.js exports GESTURES =
+// [{id, label, key, emoji}] for wave, thumbs-up, peace, heart, point, clap,
+// dance, shrug, plus playGesture(c, gestureId), and animateCharacter poses
+// it. If that has not landed yet, the local fallback below drives the same
+// list, and poses it off the character's existing armL / armR pivots (wave
+// reuses the existing c.waving pose). Either way the rest of this file only
+// ever calls the guarded playGesture() and reads GESTURES.
+const FALLBACK_GESTURES = [
+  { id: 'wave', label: 'Wave', key: '1', emoji: '👋' },
+  { id: 'thumbs-up', label: 'Thumbs up', key: '2', emoji: '👍' },
+  { id: 'peace', label: 'Peace', key: '3', emoji: null },
+  { id: 'heart', label: 'Heart', key: '4', emoji: '❤️' },
+  { id: 'point', label: 'Point', key: '5', emoji: null },
+  { id: 'clap', label: 'Clap', key: '6', emoji: null },
+  { id: 'dance', label: 'Dance', key: '7', emoji: '🎉' },
+  { id: 'shrug', label: 'Shrug', key: '8', emoji: null },
+];
+const GESTURE_DUR = { wave: 1.2, 'thumbs-up': 1.6, peace: 1.6, heart: 1.8, point: 1.6, clap: 1.8, dance: 2.4, shrug: 1.6 };
+// Gesture id -> ui.js icon name (wave / thumbs-up / heart / party exist;
+// peace / point / clap / dance / shrug were added for the gesture bar).
+const GESTURE_ICON = { wave: 'wave', 'thumbs-up': 'thumbs-up', peace: 'peace', heart: 'heart', point: 'point', clap: 'clap', dance: 'party', shrug: 'shrug' };
+// Fallback playGesture: sets c.gesture / c.gestureT; poseGesture() (run
+// after animateCharacter in the loop) does the posing. Works on both the
+// modular character and the file:// fallback character — both expose
+// armL / armR and c.waving. A no-op on anything it does not recognise.
+function fallbackPlayGesture(c, id) {
+  if (!c || !c.armL || !c.armR) return;
+  // Validate against the live GESTURES list (lane (a)'s, if it landed),
+  // not the fallback copy, so a module list still works with this poser.
+  if (!GESTURES.some(g => g.id === id)) return;
+  c.gesture = id;
+  c.gestureT = GESTURE_DUR[id] || 1.6;
+  c.gestureDur = c.gestureT;
+  if (id === 'wave') c.waving = 1.2; // existing wave pose path also runs
+}
+function poseGesture(c, dt) {
+  if (!c || !c.gesture || !(c.gestureT > 0)) return;
+  c.gestureT -= dt;
+  if (c.gestureT <= 0) { c.gesture = null; return; }
+  const el = (c.gestureDur || 1.6) - c.gestureT; // seconds into the gesture
+  const w = Math.sin(el * 12);
+  const L = c.armL, R = c.armR;
+  switch (c.gesture) {
+    case 'wave': break; // animateCharacter's c.waving pose owns this one
+    case 'thumbs-up': R.rotation.x = -1.3; R.rotation.z = -0.35; break;
+    case 'peace': R.rotation.x = -0.2; R.rotation.z = -2.3; break;
+    case 'heart': L.rotation.x = -1.0; L.rotation.z = 0.85; R.rotation.x = -1.0; R.rotation.z = -0.85; break;
+    case 'point': R.rotation.x = -1.5; R.rotation.z = -0.1; break;
+    case 'clap': L.rotation.x = -1.25; L.rotation.z = 0.45 + w * 0.18; R.rotation.x = -1.25; R.rotation.z = -0.45 - w * 0.18; break;
+    case 'dance':
+      c.group.position.y = Math.abs(Math.sin(el * 6)) * 0.12;
+      L.rotation.x = -0.4; L.rotation.z = 0.9 + Math.sin(el * 6) * 0.5;
+      R.rotation.x = -0.4; R.rotation.z = -0.9 - Math.sin(el * 6) * 0.5;
+      break;
+    case 'shrug': L.rotation.x = -0.25; L.rotation.z = 0.75; R.rotation.x = -0.25; R.rotation.z = -0.75; break;
+  }
+}
+let GESTURES = FALLBACK_GESTURES;
+let playGesture = fallbackPlayGesture;
+if (charModule) {
+  if (Array.isArray(charModule.GESTURES) && charModule.GESTURES.length) GESTURES = charModule.GESTURES;
+  if (typeof charModule.playGesture === 'function') playGesture = charModule.playGesture;
+}
+// Only pose locally when the fallback playGesture is in use; lane (a)'s
+// animateCharacter poses its own gestures.
+const useFallbackPose = playGesture === fallbackPlayGesture;
+function animatePerson(c, dt, moving) {
+  animateCharacter(c, dt, moving);
+  if (useFallbackPose) poseGesture(c, dt);
+}
+// Emoji -> gesture, built from the live GESTURES list so a module list with
+// different emoji still maps. '😂' maps to nothing: laugh keeps its existing
+// float-icon behaviour only, with no gesture.
+const EMOJI_TO_GESTURE = {};
+for (const g of GESTURES) if (g.emoji) EMOJI_TO_GESTURE[g.emoji] = g.id;
+function gestureForEmoji(emoji) { return EMOJI_TO_GESTURE[emoji] || null; }
+function playEmojiGesture(p, emoji) {
+  const id = gestureForEmoji(emoji);
+  if (id) playGesture(p.c, id);
+}
+// An offline bot reacting back to your reaction (same emoji + gesture).
+function botReactBack(emoji) {
+  if (live || !bots.length) return;
+  const bot = bots[Math.floor(Math.random() * bots.length)];
+  setTimeout(() => { react(bot, emoji); playEmojiGesture(bot, emoji); }, 800);
+}
+// Turn to face the camera when gesturing, and tell the town about the
+// turn, so other players see the front of the pose too — not your back.
+// (The default camera sits behind you, so front-facing poses like wave,
+// thumbs-up and heart are invisible without this.)
+function faceCameraForGesture() {
+  you.c.group.rotation.y = camYaw;
+  if (live) live.doIt('move', { x: +you.pos.x.toFixed(2), z: +you.pos.z.toFixed(2), rot: +camYaw.toFixed(2), spot: spotAt(you.pos)?.name ?? null }).catch(() => {});
+}
+// Play a gesture on your own character. Gestures with an emoji also travel
+// live via the existing 'react' action so other players see them; gestures
+// with emoji null play locally only and are never sent.
+function doGesture(id) {
+  const g = GESTURES.find(x => x.id === id);
+  if (!g) return;
+  faceCameraForGesture();
+  playGesture(you.c, id);
+  if (g.emoji) {
+    react(you, g.emoji);
+    if (live) live.doIt('react', { emoji: g.emoji }).catch(() => {});
+    else botReactBack(g.emoji);
+  }
+}
+
+// ---------- look / cosmetics ----------
+const LABELS = {
+  male: 'Male', female: 'Female',
+  short: 'Short', long: 'Long', bun: 'Bun', curly: 'Curly', mohawk: 'Mohawk', ponytail: 'Ponytail', buzz: 'Buzz', spiky: 'Spiky',
+  none: 'None', cap: 'Cap', party: 'Party hat', beanie: 'Beanie', headphones: 'Headphones',
+  soft: 'Soft', bold: 'Bold', arched: 'Arched', straight: 'Straight',
+  round: 'Round', happy: 'Happy', wink: 'Wink', sleepy: 'Sleepy',
+  smile: 'Smile', grin: 'Grin', flat: 'Flat', open: 'Open',
+  blush: 'Blush', freckles: 'Freckles',
+  slim: 'Slim', fit: 'Fit', heavy: 'Heavy',
+  tall: 'Tall', normal: 'Normal',
+  shades: 'Shades', stud: 'Stud', hoop: 'Hoop', gold: 'Gold', silver: 'Silver', pack: 'Backpack',
+};
+const labelFor = v => LABELS[v] ?? (v ? v[0].toUpperCase() + v.slice(1) : v);
+// Defaults for every look field; the first preset's own values win where it
+// sets them, so the initial look is exactly the Forest preset.
+const DEFAULT_LOOK = {
+  gender: 'male', skin: SKINS[0], hairColor: HAIR_COLORS[0], hairStyle: 'short',
+  top: TOPS[0], bottom: BOTTOMS[0], hat: 'none',
+  eyebrows: 'soft', eyes: 'round', mouth: 'smile', face: 'none',
+  body: 'fit', height: 'normal', glasses: 'none', earrings: 'none', chain: 'none', backpack: 'none',
+  ...PRESETS[0].look,
+};
+const look = { ...DEFAULT_LOOK };
+function currentName() { return document.getElementById('cname').value.trim().slice(0, 20) || 'Guest'; }
+
+// --- tiny local save: ONLY your name + character look (~1 KB, localStorage).
+// No backend, no account, no other storage: no chat, no positions, no
+// analytics, no cookies. It only makes your character the same next time
+// you open the page. Clear it any time via the browser's "clear site data".
+const SAVE_KEY = 'living-talk-player-v1';
+const LOOK_LISTS = { skin: SKINS, hairColor: HAIR_COLORS, hairStyle: HAIR_STYLES, top: TOPS, bottom: BOTTOMS, hat: HATS, eyebrows: EYEBROWS, eyes: EYES, mouth: MOUTHS, face: FACES, body: BODIES, height: HEIGHTS, glasses: GLASSES, earrings: EARRINGS, chain: CHAINS, backpack: BACKPACKS };
+function loadSaved() {
+  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return s && typeof s === 'object' ? s : null; }
+  catch { return null; }
+}
+function savePlayer() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ name: currentName(), look })); }
+  catch { /* storage blocked/full: the game still works, just unsaved */ }
+}
+{
+  const saved = loadSaved();
+  if (saved) {
+    if (typeof saved.name === 'string' && saved.name.trim()) document.getElementById('cname').value = saved.name.trim().slice(0, 20);
+    if (saved.look && typeof saved.look === 'object') {
+      for (const [k, list] of Object.entries(LOOK_LISTS)) if (list.includes(saved.look[k])) look[k] = saved.look[k];
+      if (saved.look.gender === 'male' || saved.look.gender === 'female') look.gender = saved.look.gender;
+    }
+  }
+}
+function syncForm() {
+  document.querySelectorAll('#create [data-key]').forEach(el => {
+    el.classList.toggle('on', look[el.dataset.key] === el.dataset.v);
+  });
+}
+function swatches(el, colors, key) {
+  const box = document.getElementById(el);
+  colors.forEach(c => {
+    const b = document.createElement('button'); b.className = 'sw'; b.dataset.key = key; b.dataset.v = c; b.style.background = c;
+    b.onclick = () => { look[key] = c; syncForm(); rebuildYou(); };
+    box.appendChild(b);
+  });
+}
+function buttonRow(el, values, key, iconFor) {
+  const box = document.getElementById(el);
+  values.forEach(v => {
+    const b = document.createElement('button'); b.dataset.key = key; b.dataset.v = v;
+    const ic = iconFor ? iconFor(v) : '';
+    b.innerHTML = (ic || '') + `<span>${labelFor(v)}</span>`;
+    b.onclick = () => { look[key] = v; syncForm(); rebuildYou(); };
+    box.appendChild(b);
+  });
+}
+swatches('cskin', SKINS, 'skin'); swatches('chairColor', HAIR_COLORS, 'hairColor');
+swatches('ctop', TOPS, 'top'); swatches('cbottom', BOTTOMS, 'bottom');
+buttonRow('cgender', ['male', 'female'], 'gender', v => icon(v, 16));
+buttonRow('chair', HAIR_STYLES, 'hairStyle');
+buttonRow('chat2', HATS, 'hat');
+buttonRow('ceyebrows', EYEBROWS, 'eyebrows');
+buttonRow('ceyes', EYES, 'eyes');
+buttonRow('cmouth', MOUTHS, 'mouth');
+buttonRow('cface', FACES, 'face');
+buttonRow('cbody', BODIES, 'body');
+buttonRow('cheight', HEIGHTS, 'height');
+buttonRow('cglasses', GLASSES, 'glasses');
+buttonRow('cearrings', EARRINGS, 'earrings');
+buttonRow('cchain', CHAINS, 'chain');
+buttonRow('cbackpack', BACKPACKS, 'backpack');
+// "Try a gesture" — plays on the preview character only; the town
+// character is untouched until you enter.
+{
+  const box = document.getElementById('cgestures');
+  GESTURES.forEach((g, i) => {
+    const b = document.createElement('button');
+    b.title = `${g.label} (${i + 1})`; b.setAttribute('aria-label', `Preview ${g.label} gesture`);
+    const ic = icon(GESTURE_ICON[g.id] || g.id, 16);
+    b.innerHTML = (ic ? ic : '') + `<span>${g.label}</span><span class="key">${i + 1}</span>`;
+    b.onclick = () => { if (previewChar) playGesture(previewChar, g.id); };
+    box.appendChild(b);
+  });
+}
+syncForm();
+document.getElementById('cname').addEventListener('input', () => { if (previewChar) previewChar.setName(currentName()); savePlayer(); });
+{ const e = document.getElementById('enter'); const ic = icon('enter', 18); if (ic) e.innerHTML = `<span>Enter the town</span>` + ic; }
+
+// ---------- style presets (creation form + town quick-picks) ----------
+// Both rows are built from the same PRESETS list, so new presets from the
+// characters module show up in both places automatically.
+function applyPreset(v) {
+  Object.assign(look, DEFAULT_LOOK, v.look);
+  syncForm(); syncPresetButtons(v.name); rebuildYou();
+  addLog('Living Talk', `You switched to the ${v.name} look — everyone in town sees it live.`);
+  if (live) live.doIt('setLook', { look }).catch(() => {});
+}
+function syncPresetButtons(name) {
+  document.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('on', b.dataset.preset === name));
+}
+function buildPresetRows() {
+  for (const hostId of ['cpresets', 'variants']) {
+    const host = document.getElementById(hostId);
+    PRESETS.forEach(v => {
+      const b = document.createElement('button'); b.textContent = v.name; b.dataset.preset = v.name;
+      if (v.name === PRESETS[0].name) b.classList.add('on');
+      b.onclick = () => applyPreset(v);
+      host.appendChild(b);
+    });
+  }
+}
+buildPresetRows();
+
+// ---------- scene ----------
+const container = document.getElementById('scene');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87b5d6);
+scene.fog = new THREE.Fog(0x87b5d6, 55, 110);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 300);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+container.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6b8f5a, 0.9));
+const sun = new THREE.DirectionalLight(0xfff2d9, 1.6);
+sun.position.set(30, 45, 20); sun.castShadow = true;
+sun.shadow.camera.left = -45; sun.shadow.camera.right = 45; sun.shadow.camera.top = 45; sun.shadow.camera.bottom = -45;
+scene.add(sun);
+
+// ---------- live 3D preview in the creation panel ----------
+// Its own renderer / scene / camera / lights, so it never touches the town.
+const previewWrap = document.getElementById('previewWrap');
+const previewRenderer = new THREE.WebGLRenderer({ antialias: true, canvas: document.getElementById('previewCanvas') });
+previewRenderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+previewRenderer.shadowMap.enabled = true;
+const previewScene = new THREE.Scene();
+previewScene.background = new THREE.Color(0xe9efe9);
+const previewCamera = new THREE.PerspectiveCamera(36, 1, 0.1, 50);
+previewCamera.position.set(0, 2.4, 6.4);
+previewCamera.lookAt(0, 1.45, 0);
+previewScene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a8a, 0.95));
+const previewSun = new THREE.DirectionalLight(0xfff2d9, 1.5);
+previewSun.position.set(3, 6, 4); previewSun.castShadow = true;
+previewScene.add(previewSun);
+const previewDisc = new THREE.Mesh(new THREE.CircleGeometry(1.7, 40), new THREE.MeshStandardMaterial({ color: 0xd8cfb8 }));
+previewDisc.rotation.x = -Math.PI / 2; previewDisc.receiveShadow = true;
+previewScene.add(previewDisc);
+function sizePreview() {
+  const w = previewWrap.clientWidth || 300, h = previewWrap.clientHeight || 340;
+  previewRenderer.setSize(w, h, false);
+  previewCamera.aspect = w / h; previewCamera.updateProjectionMatrix();
+}
+sizePreview();
+let previewChar = null;
+function rebuildPreview() {
+  if (previewChar) previewChar.dispose();
+  previewChar = makeCharacter(THREE, look);
+  previewChar.setName(currentName());
+  previewScene.add(previewChar.group);
+}
+rebuildPreview();
+
+// town from the town module (or the fallback)
+const town = createTown(THREE);
+scene.add(town.group);
+const colliders = town.colliders;
+const SPOTS = town.spots;
+
+// ---------- people ----------
+const people = [];
+function addPerson(name, lk, isYou, x, z) {
+  const c = makeCharacter(THREE, lk);
+  c.group.position.set(x, 0, z); c.setName(name); scene.add(c.group);
+  const bubble = document.createElement('div'); bubble.className = 'bubble'; document.body.appendChild(bubble);
+  const emoji = document.createElement('div'); emoji.className = 'float-emoji'; document.body.appendChild(emoji);
+  const p = { name, c, isYou, pos: c.group.position, target: null, idle: 0, bubble, emoji, bubbleUntil: 0, emojiUntil: 0, look: { ...lk }, targetPos: null, lastSayAt: 0, lastReactAt: 0, lastWaveAt: 0 };
+  people.push(p); return p;
+}
+function rebuildPerson(p, lk) {
+  const pos = p.pos.clone(), rot = p.c.group.rotation.y;
+  p.c.dispose();
+  p.c = makeCharacter(THREE, lk); p.c.group.position.copy(pos); p.c.group.rotation.y = rot;
+  p.c.setName(p.name); scene.add(p.c.group); p.look = { ...lk };
+}
+function collide(p) {
+  for (const c of colliders) {
+    if (Math.abs(p.x - c.x) < c.hx + 0.5 && Math.abs(p.z - c.z) < c.hz + 0.5) {
+      const dx = p.x - c.x, dz = p.z - c.z;
+      if (Math.abs(dx) / (c.hx + 0.5) > Math.abs(dz) / (c.hz + 0.5)) p.x = c.x + Math.sign(dx) * (c.hx + 0.5);
+      else p.z = c.z + Math.sign(dz) * (c.hz + 0.5);
+    }
+  }
+  p.x = Math.max(-46, Math.min(46, p.x)); p.z = Math.max(-46, Math.min(46, p.z));
+}
+const you = addPerson('Geltrax', look, true, 6, 6);
+function rebuildYou() { rebuildPerson(you, look); rebuildPreview(); savePlayer(); }
+
+// (variant quick-picks live in buildPresetRows above — #variants and the
+// creation form's #cpresets are built from the same PRESETS list.)
+
+// ---------- topics ----------
+const TOPICS = [
+  "What's the best game you've ever played, and why?",
+  'If you could live in any game world, which one?',
+  "What's a small thing that made your day today?",
+  "Best food you've had this week?",
+  "What song is stuck in your head right now?",
+  'If the town had one new building, what should it be?',
+  "What's your unpopular opinion about games?",
+  "Tell us something you're looking forward to.",
+];
+let topicIdx = 0;
+function showTopic(i) { topicIdx = i; document.getElementById('topicText').textContent = TOPICS[i]; }
+showTopic(0);
+{ const nt = document.getElementById('newTopic'); const ic = icon('topic', 16); if (ic) nt.innerHTML = ic + '<span>New topic</span>'; }
+document.getElementById('newTopic').onclick = () => {
+  const next = (topicIdx + 1 + Math.floor(Math.random() * (TOPICS.length - 1))) % TOPICS.length;
+  if (live) live.doIt('setTopic', { index: next }).catch(() => showTopic(next));
+  else { showTopic(next); addLog('Living Talk', `New topic: ${TOPICS[next]}`); }
+};
+
+// ---------- chat / reactions (proper SVG icons, emoji only in message text) ----------
+const REACTS = [
+  ['👋', 'wave', 'Wave'], ['😂', 'laugh', 'Laugh'], ['❤️', 'heart', 'Love'],
+  ['👍', 'thumbs-up', 'Like'], ['🎉', 'party', 'Cheer'],
+];
+const logEl = document.getElementById('log');
+function addLog(name, text) {
+  const d = document.createElement('div'); d.innerHTML = `<b>${name}:</b> ${String(text).replace(/</g, '&lt;')}`;
+  logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
+}
+function say(p, text) {
+  addLog(p.name, text);
+  p.bubble.textContent = text; p.bubble.style.display = 'block'; p.bubbleUntil = performance.now() + 4000;
+}
+function react(p, emoji) {
+  const icName = REACTION_ICONS[emoji];
+  if (icName) p.emoji.innerHTML = icon(icName, 30); else p.emoji.textContent = emoji;
+  p.emoji.style.display = 'block'; p.emojiUntil = performance.now() + 1800;
+  addLog(p.name, `reacted ${emoji}`);
+}
+{
+  const reactsEl = document.getElementById('reacts');
+  for (const [emoji, icName, label] of REACTS) {
+    const b = document.createElement('button');
+    b.dataset.r = emoji; b.title = label; b.setAttribute('aria-label', label);
+    const ic = icon(icName, 18);
+    b.innerHTML = ic ? ic + `<span>${label}</span>` : label;
+    b.onclick = () => {
+      // Reaction buttons double as gestures where one maps: wave -> wave,
+      // like -> thumbs-up, love -> heart, cheer -> dance. Laugh has no
+      // gesture and keeps its float-icon behaviour only.
+      playEmojiGesture(you, emoji);
+      react(you, emoji);
+      if (live) live.doIt('react', { emoji }).catch(() => {});
+      else botReactBack(emoji);
+    };
+    reactsEl.appendChild(b);
+  }
+}
+// Gesture bar: one button per gesture from GESTURES (icon + label + key
+// hint). Same list / order as the 1–8 shortcuts and the creation panel.
+{
+  const gesturesEl = document.getElementById('gestures');
+  GESTURES.forEach((g, i) => {
+    const b = document.createElement('button');
+    const key = String(i + 1);
+    b.dataset.gesture = g.id; b.title = `${g.label} (${key})`; b.setAttribute('aria-label', `${g.label}, shortcut key ${key}`);
+    const ic = icon(GESTURE_ICON[g.id] || g.id, 18);
+    b.innerHTML = (ic ? ic : '') + `<span>${g.label}</span><span class="key">${key}</span>`;
+    b.onclick = () => doGesture(g.id);
+    gesturesEl.appendChild(b);
+  });
+}
+{ const sendBtn = document.querySelector('#chat button.send'); const ic = icon('send', 16); if (ic) sendBtn.innerHTML = `<span>Send</span>` + ic; }
+addLog('Living Talk', 'Welcome to the town. Walk, talk, wave — no winners, just hang out.');
+
+// ---------- players list + hangout spots (SVG icons) ----------
+{
+  const head = document.querySelector('#players .lt-players-head');
+  const ic = icon('players', 16);
+  if (ic) head.innerHTML = ic + '<b>In the town</b>';
+  const spotsEl = document.getElementById('spots');
+  for (const s of SPOTS) {
+    const d = document.createElement('div'); d.className = 'lt-spot'; d.dataset.spot = s.name;
+    const ic2 = icon(SPOT_ICONS[s.name] || 'spot-fountain', 18);
+    d.innerHTML = ic2 ? ic2 + `<span>${s.name}</span>` : `<span>${s.name}</span>`;
+    spotsEl.appendChild(d);
+  }
+}
+const seenMsgIds = new Set();
+const remote = new Map();
+function setStatus(text, cls) { const s = document.getElementById('status'); s.textContent = text; s.className = cls; }
+function renderPlayers() {
+  document.getElementById('plist').innerHTML = people.map(p => `<div><span style="color:#2e9e6b">●</span> ${p.name}${p.isYou ? ' (you)' : p.isBot ? ' · bot' : ''}</div>`).join('');
+}
+
+// ---------- Restless multiplayer (live) + bot fallback (offline) ----------
+let live = null;
+let myId = null;
+let entered = false;
+let bots = [];
+const BOT_LINES = ["hey everyone!", "what's everyone playing this week?", "this town is so lively today", "i love a game where talking actually matters", "who wants to start a topic?", "ok hot take: the best social games have no winner", "meet me by the fountain!"];
+const BOT_LOOKS = PRESETS.slice(1).map(p => p.look);
+function startBots() {
+  if (bots.length) return;
+  const looks = BOT_LOOKS.length >= 3 ? BOT_LOOKS : PRESETS.map(p => p.look);
+  bots = [
+    addPerson('Pip', looks[0], false, -6, 4),
+    addPerson('Mara', looks[1 % looks.length], false, 4, -6),
+    addPerson('Rio', looks[2 % looks.length], false, -4, -4),
+  ];
+  bots.forEach(b => b.isBot = true);
+  renderPlayers();
+  setInterval(() => { if (live || !entered) return; const b = bots[Math.floor(Math.random() * bots.length)]; say(b, BOT_LINES[Math.floor(Math.random() * BOT_LINES.length)]); }, 14000);
+  setInterval(() => { if (live || !entered) return; const b = bots[Math.floor(Math.random() * bots.length)]; const emoji = REACTS[Math.floor(Math.random() * REACTS.length)][0]; react(b, emoji); playEmojiGesture(b, emoji); }, 20000);
+}
+function syncTown(townState) {
+  if (!townState) return;
+  if (typeof townState.topicIndex === 'number' && townState.topicIndex !== topicIdx) showTopic(townState.topicIndex);
+  // Until our join ack sets myId, the server's town diff already contains
+  // us — without this guard we'd briefly render ourselves as a remote
+  // player, then log a spurious "left the town" when myId arrives.
+  if (!myId) return;
+  const seen = new Set();
+  for (const rp of townState.players ?? []) {
+    if (rp.id === myId) continue;
+    seen.add(rp.id);
+    let p = remote.get(rp.id);
+    if (!p) {
+      p = addPerson(rp.name, rp.look, false, rp.x, rp.z);
+      p.id = rp.id; remote.set(rp.id, p); renderPlayers();
+      addLog('Living Talk', `${rp.name} joined the town.`);
+    }
+    if (JSON.stringify(rp.look) !== JSON.stringify(p.look)) rebuildPerson(p, rp.look);
+    if (rp.name !== p.name) { p.name = rp.name; p.c.setName(rp.name); renderPlayers(); }
+    p.targetPos = { x: rp.x, z: rp.z, rot: rp.rot };
+    if (rp.lastSay && rp.lastSay.at > p.lastSayAt) { p.lastSayAt = rp.lastSay.at; say(p, rp.lastSay.text); }
+    if (rp.lastReact && rp.lastReact.at > p.lastReactAt) { p.lastReactAt = rp.lastReact.at; react(p, rp.lastReact.emoji); playEmojiGesture(p, rp.lastReact.emoji); }
+    if (rp.wave && rp.wave.at > p.lastWaveAt) {
+      p.lastWaveAt = rp.wave.at; playGesture(p.c, 'wave');
+      const target = rp.wave.targetId ? [...remote.values(), you].find(x => x.id === rp.wave.targetId || (x.isYou && rp.wave.targetId === myId)) : null;
+      if (target) say(p, `👋 waved at ${target.name}!`);
+    }
+  }
+  for (const [id, p] of [...remote]) {
+    if (!seen.has(id)) {
+      addLog('Living Talk', `${p.name} left the town.`);
+      p.c.dispose(); p.bubble.remove(); p.emoji.remove();
+      people.splice(people.indexOf(p), 1); remote.delete(id); renderPlayers();
+    }
+  }
+  for (const m of townState.messages ?? []) {
+    if (seenMsgIds.has(m.id)) continue;
+    seenMsgIds.add(m.id);
+    if (m.playerId === myId && you.bubble.textContent === m.text) continue;
+    const p = m.playerId === myId ? you : remote.get(m.playerId);
+    // The players loop above already showed this message via lastSay
+    // (same timestamp) — don't show it a second time.
+    if (p && p.lastSayAt === m.at) continue;
+    if (p) say(p, m.text); else addLog(m.name, m.text);
+  }
+}
+async function connectLive() {
+  if (!connectLiveFn) {
+    setStatus('○ offline — bots', 'off');
+    document.getElementById('createNote').textContent = 'No live server here — you’ll hang out with bots. Run: npm start, then reopen this page from http://localhost:4780';
+    if (entered) startBots();
+    return;
+  }
+  try {
+    live = await connectLiveFn({
+      onTown: syncTown,
+      onStatus: (s) => {
+        if (s === 'live') { setStatus('● live — Restless', 'live'); document.getElementById('createNote').textContent = 'Live town connected — real players, via Restless Protocol.'; }
+        else if (s === 'connecting') setStatus('○ connecting…', 'off');
+        else { setStatus('○ offline — bots', 'off'); document.getElementById('createNote').textContent = 'No live server here — you’ll hang out with bots. Run: npm start, then reopen this page from http://localhost:4780'; }
+      },
+    });
+    setInterval(() => { if (live && entered) live.doIt('heartbeat', {}).catch(() => {}); }, 5000);
+  } catch (e) {
+    live = null;
+    setStatus('○ offline — bots', 'off');
+    document.getElementById('createNote').textContent = 'No live server here — you’ll hang out with bots. Run: npm start, then reopen this page from http://localhost:4780';
+    if (entered) startBots();
+  }
+}
+connectLive();
+renderPlayers();
+
+// enter town
+document.getElementById('enter').onclick = async () => {
+  you.name = document.getElementById('cname').value.trim().slice(0, 20) || 'Guest';
+  you.c.setName(you.name);
+  document.getElementById('create').style.display = 'none';
+  entered = true;
+  renderPlayers();
+  if (live) {
+    try {
+      const res = await live.doIt('join', { name: you.name, look });
+      myId = live.myId || res?.player?.id || null;
+      addLog('Living Talk', `You're live in the town as ${you.name} — open this page in another tab to see yourself.`);
+    } catch (e) { addLog('Living Talk', 'Join failed — playing with bots.'); live = null; startBots(); }
+  } else {
+    startBots();
+    addLog('Living Talk', `You're in the town as ${you.name} (offline — bots only).`);
+  }
+};
+
+// ---------- chat submit ----------
+document.getElementById('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!entered) return;
+  const input = document.getElementById('text');
+  if (!input.value.trim()) return;
+  const text = input.value.trim(); input.value = '';
+  if (live) {
+    say(you, text);
+    try { const res = await live.doIt('say', { text }); if (res?.message) seenMsgIds.add(res.message.id); }
+    catch { /* offline outbox will flush on reconnect */ }
+  } else {
+    say(you, text);
+    const bot = bots[Math.floor(Math.random() * bots.length)];
+    setTimeout(() => say(bot, BOT_LINES[Math.floor(Math.random() * BOT_LINES.length)]), 900 + Math.random() * 1200);
+  }
+});
+
+// ---------- movement ----------
+const keys = {};
+addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if (e.key === ' ') e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+let camYaw = Math.PI * 0.75, camPitch = 0.45, dragging = false, lx = 0, ly = 0;
+renderer.domElement.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; });
+addEventListener('pointerup', () => dragging = false);
+addEventListener('pointermove', e => {
+  if (!dragging) return;
+  camYaw -= (e.clientX - lx) * 0.005; camPitch = Math.max(0.15, Math.min(1.1, camPitch + (e.clientY - ly) * 0.004));
+  lx = e.clientX; ly = e.clientY;
+});
+function allOthers() { return [...remote.values(), ...bots]; }
+function nearestOther() {
+  let best = null, bd = 3.2;
+  for (const b of allOthers()) { const d = you.pos.distanceTo(b.pos); if (d < bd) { bd = d; best = b; } }
+  return best;
+}
+function wave(p, target) {
+  playGesture(p.c, 'wave');
+  if (!live) {
+    say(p, target ? `👋 waved at ${target.name}!` : '👋 waves!');
+    if (target && target.isBot) setTimeout(() => { playGesture(target.c, 'wave'); say(target, `👋 waved back at ${p.name}!`); }, 700);
+  }
+}
+addEventListener('keydown', e => {
+  if (!entered) return;
+  // Never steal keys while typing in any input / textarea (chat, name).
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return;
+  const k = e.key.toLowerCase();
+  // Keys 1–8 trigger gestures 1–8 in GESTURES order.
+  if (k >= '1' && k <= '8') {
+    const g = GESTURES[Number(k) - 1];
+    if (g) doGesture(g.id);
+    return;
+  }
+  if (k === 'e') {
+    const n = nearestOther();
+    // Face the person you're waving at (or the camera if nobody is near),
+    // so the wave is actually visible instead of hidden behind your back.
+    if (n) {
+      you.c.group.rotation.y = Math.atan2(n.pos.x - you.pos.x, n.pos.z - you.pos.z);
+      if (live) live.doIt('move', { x: +you.pos.x.toFixed(2), z: +you.pos.z.toFixed(2), rot: +you.c.group.rotation.y.toFixed(2), spot: spotAt(you.pos)?.name ?? null }).catch(() => {});
+    } else faceCameraForGesture();
+    wave(you, n);
+    if (live) live.doIt('wave', { targetId: n?.id ?? null }).catch(() => {});
+  }
+  if (e.key.toLowerCase() === 'q') {
+    you.c.spinning = 1;
+    if (!live) say(you, '🌀 spins!');
+    else live.doIt('react', { emoji: '🌀' }).catch(() => {});
+  }
+});
+function pickTarget(b) {
+  if (Math.random() < 0.45) { const s = SPOTS[Math.floor(Math.random() * SPOTS.length)]; b.target = new THREE.Vector3(s.x + (Math.random() - 0.5) * 4, 0, s.z + (Math.random() - 0.5) * 4); }
+  else b.target = new THREE.Vector3((Math.random() - 0.5) * 60, 0, (Math.random() - 0.5) * 60);
+  b.idle = 0;
+}
+function spotAt(p) {
+  for (const s of SPOTS) if (Math.hypot(p.x - s.x, p.z - s.z) < s.r) return s;
+  return null;
+}
+let lastMoveSent = 0, lastMovePos = { x: 0, z: 0 };
+
+// ---------- loop ----------
+const clock = new THREE.Clock();
+const v3 = new THREE.Vector3();
+function placeOverlay(el, p, yOff, until) {
+  if (performance.now() > until) { el.style.display = 'none'; return; }
+  v3.copy(p.pos); v3.y += yOff; v3.project(camera);
+  if (v3.z > 1) { el.style.display = 'none'; return; }
+  el.style.left = ((v3.x * 0.5 + 0.5) * innerWidth) + 'px';
+  el.style.top = ((-v3.y * 0.5 + 0.5) * innerHeight) + 'px';
+}
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+  if (town.update) town.update(dt, t);
+  let mx = 0, mz = 0;
+  if (entered) {
+    if (keys['w'] || keys['arrowup']) mz -= 1;
+    if (keys['s'] || keys['arrowdown']) mz += 1;
+    if (keys['a'] || keys['arrowleft']) mx -= 1;
+    if (keys['d'] || keys['arrowright']) mx += 1;
+  }
+  const moving = !!(mx || mz);
+  if (moving) {
+    const len = Math.hypot(mx, mz); mx /= len; mz /= len;
+    const speed = (keys['shift'] ? 9 : 5) * dt;
+    const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
+    const dx = (mx * cos - mz * sin) * speed, dz = (mx * sin + mz * cos) * speed;
+    you.pos.x += dx; you.pos.z += dz; collide(you.pos);
+    you.c.group.rotation.y = Math.atan2(dx, dz);
+    const now = performance.now();
+    if (live && now - lastMoveSent > 120 && Math.hypot(you.pos.x - lastMovePos.x, you.pos.z - lastMovePos.z) > 0.2) {
+      lastMoveSent = now; lastMovePos = { x: you.pos.x, z: you.pos.z };
+      const spot = spotAt(you.pos);
+      live.doIt('move', { x: +you.pos.x.toFixed(2), z: +you.pos.z.toFixed(2), rot: +you.c.group.rotation.y.toFixed(2), spot: spot?.name ?? null }).catch(() => {});
+    }
+  }
+  animatePerson(you.c, dt, moving);
+  if (you.c.spinning > 0) { you.c.spinning -= dt; you.c.group.rotation.y += dt * 10; }
+
+  // bots wander (offline only)
+  for (const b of bots) {
+    if (live) continue;
+    let botMoving = false;
+    if (!b.target || b.pos.distanceTo(b.target) < 1) {
+      if (b.idle > 0) b.idle -= dt;
+      else if (Math.random() < 0.01) pickTarget(b); else b.idle = 1 + Math.random() * 3;
+    } else {
+      const dir = b.target.clone().sub(b.pos); dir.y = 0; dir.normalize();
+      b.pos.addScaledVector(dir, 2.2 * dt); collide(b.pos);
+      b.c.group.rotation.y = Math.atan2(dir.x, dir.z);
+      botMoving = true;
+    }
+    animatePerson(b.c, dt, botMoving);
+  }
+  // remote players: lerp toward their live position
+  for (const p of remote.values()) {
+    if (!p.targetPos) { animatePerson(p.c, dt, false); continue; }
+    const dx = p.targetPos.x - p.pos.x, dz = p.targetPos.z - p.pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.05) {
+      p.pos.x += dx * Math.min(1, dt * 8); p.pos.z += dz * Math.min(1, dt * 8);
+      p.c.group.rotation.y = p.targetPos.rot;
+      animatePerson(p.c, dt, true);
+    } else animatePerson(p.c, dt, false);
+  }
+
+  // Gestures are front-facing poses: while one is playing, turn the
+  // character to face this viewer's camera. Otherwise the pose is hidden
+  // behind their own back — the default camera sits behind the player.
+  // (Your own turn is also sent to the town in doGesture / E, so other
+  // players see the front too; this loop covers remote players and bots.)
+  for (const p of people) {
+    if (p.c.gesture) {
+      const d = ((camYaw - p.c.group.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      p.c.group.rotation.y += d * Math.min(1, dt * 10);
+    }
+  }
+
+  const near = entered ? nearestOther() : null;
+  const prompt = document.getElementById('prompt');
+  if (near) { prompt.classList.add('show'); document.getElementById('nearName').textContent = near.name; }
+  else prompt.classList.remove('show');
+  const spot = spotAt(you.pos);
+  const spotEl = document.getElementById('spot');
+  if (spot) {
+    const ic = icon(SPOT_ICONS[spot.name] || 'spot-fountain', 16);
+    spotEl.innerHTML = (ic ? ic : '') + `You're at the ${spot.name} — a good place to hang out`;
+    document.querySelectorAll('#spots .lt-spot').forEach(d => d.classList.toggle('active', d.dataset.spot === spot.name));
+  } else {
+    spotEl.textContent = '';
+    document.querySelectorAll('#spots .lt-spot').forEach(d => d.classList.remove('active'));
+  }
+
+  const camDist = 11;
+  camera.position.set(
+    you.pos.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+    you.pos.y + 2 + Math.sin(camPitch) * camDist,
+    you.pos.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+  );
+  camera.lookAt(you.pos.x, you.pos.y + 1.8, you.pos.z);
+  for (const p of people) { placeOverlay(p.bubble, p, 3.4, p.bubbleUntil); placeOverlay(p.emoji, p, 3.9, p.emojiUntil); }
+  // creation preview turntable (only while the creation panel is open)
+  if (previewChar && document.getElementById('create').style.display !== 'none') {
+    previewChar.group.rotation.y += dt * 0.6;
+    if (useFallbackPose) poseGesture(previewChar, dt);
+    previewRenderer.render(previewScene, previewCamera);
+  }
+  renderer.render(scene, camera);
+}
+animate();
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); sizePreview(); });
+</script>
+</body>
+</html>

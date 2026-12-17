@@ -1,0 +1,1 @@
+{"description":"Living Talk — web-based multiplayer talking / social 3D game, live on Restless Protocol","name":"living-talk","private":true,"scripts":{"dev":"node server/server.mjs","start":"node server/server.mjs"},"type":"module","version":"0.1.0"}
