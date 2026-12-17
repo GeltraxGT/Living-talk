@@ -134,8 +134,21 @@
   <div class="note">Your name and look are saved only in this browser — nothing else is stored. No account, no backend needed to play.</div>
 </div></div>
 
+<script>
+// Plain (non-module) watchdog: if the game module never boots — the usual
+// cause is opening the file directly (file://), which browsers block for
+// ES modules — say so plainly instead of leaving a dead creation screen.
+setTimeout(() => {
+  if (window.__livingTalkBooted) return;
+  const note = document.getElementById('createNote');
+  if (note) note.textContent = 'This page needs a web server — double-clicking the file does not work in Chrome, because browsers block ES modules from file://. Serve the game/ folder instead: cd game && python3 -m http.server 8000, then open http://localhost:8000 — or run npm start for the live town.';
+  const s = document.getElementById('status');
+  if (s) { s.textContent = '○ needs a server (file:// blocked)'; s.className = 'off'; }
+}, 4000);
+</script>
 <script type="module">
 import * as THREE from 'three';
+window.__livingTalkBooted = true;
 
 // ===========================================================================
 // Module loading: try the modular lanes first (game/src/*.js, served by the

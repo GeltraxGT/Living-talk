@@ -51,10 +51,13 @@ there is no server, so the game falls back to bots (see below).
 
 ## Offline fallback
 
-Without the server, the game still opens (double-click `game/index.html`)
-in offline mode with bots — the creation screen says so. `connectLive()`
-rejects on `file://` (no host, no import map), and the page plays with
-bots (Pip, Mara, Rio) instead of real players.
+Without the server, the game still opens from any static server
+(`npm run static`, or `python3 -m http.server` in `game/`) in offline
+mode with bots — the creation screen says so. `connectLive()` rejects
+when there is no server, and the page plays with bots (Pip, Mara, Rio)
+instead of real players. Double-clicking `game/index.html` directly
+does **not** work: browsers block ES modules from `file://`, so the
+game never boots (the page now says that instead of sitting dead).
 
 The server imports the built Restless Protocol v1 packages from
 `~/workspace/restless-fresh` (packages/server, client, protocol).

@@ -24,8 +24,13 @@ only exists so `npm start` works. When Restless is published to npm,
 the imports swap to `@restless/*` from npm — the wire protocol is the
 same v1.
 
-Offline: open `game/index.html` directly in a browser — same town, with
-bots instead of real players.
+Offline (no backend, static only): serve the `game/` folder with any
+static server — e.g. `cd game && python3 -m http.server 8000`, then open
+http://localhost:8000 — same town, with bots instead of real players.
+Double-clicking `game/index.html` directly does **not** work in Chrome:
+browsers block ES modules from `file://`, so the page loads as a dead
+shell and the game itself tells you that. Any static host works,
+including GitHub Pages.
 
 ## No backend, almost no storage
 - **No backend needed to play.** The game is plain static files (`game/`
