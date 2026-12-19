@@ -1,1 +1,15 @@
-{"description":"Living Talk — web-based multiplayer talking / social 3D game, live on Restless Protocol","name":"living-talk","private":true,"scripts":{"dev":"node server/server.mjs","start":"node server/server.mjs","static":"python3 -m http.server 8000 --directory game"},"type":"module","version":"0.1.0"}
+{
+  "description": "Living Talk \u2014 web-based multiplayer talking / social 3D game, live on Restless Protocol",
+  "name": "living-talk",
+  "private": true,
+  "scripts": {
+    "dev": "node server/server.mjs",
+    "start": "node server/server.mjs",
+    "static": "python3 -m http.server 8000 --directory game"
+  },
+  "type": "module",
+  "version": "0.1.0",
+  "dependencies": {
+    "ws": "8.23.2"
+  }
+}

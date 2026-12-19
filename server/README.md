@@ -59,10 +59,12 @@ instead of real players. Double-clicking `game/index.html` directly
 does **not** work: browsers block ES modules from `file://`, so the
 game never boots (the page now says that instead of sitting dead).
 
-The server imports the built Restless Protocol v1 packages from
+The server uses the built Restless Protocol v1 packages, vendored into
+this repo (`server/vendor/`, `game/vendor/`) — the source of truth is
 `~/workspace/restless-fresh` (packages/server, client, protocol).
 When Restless is published to npm, swap those for `@restless/*` from
-npm — the wire protocol is the same v1.
+npm — the wire protocol is the same v1. The only runtime dependency
+is `ws` (`npm install` once).
 
 ## Verified 2026-12-17
 

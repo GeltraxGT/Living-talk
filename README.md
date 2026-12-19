@@ -17,12 +17,19 @@ node server/server.mjs
 Real players, live via Restless Protocol — positions, chat, reactions,
 waves and topics sync as diffs. See `server/README.md`.
 
-**No install step:** there are no npm dependencies to install.
-Restless Protocol is wired to the local built packages in
-`~/workspace/restless-fresh` (see `server/README.md`); `package.json`
-only exists so `npm start` works. When Restless is published to npm,
-the imports swap to `@restless/*` from npm — the wire protocol is the
-same v1.
+**On your own laptop (fresh clone):** the repo is self-contained —
+Restless Protocol is vendored in (`game/vendor/`, `server/vendor/`), so
+a fresh clone works with nothing else checked out:
+```bash
+git clone https://github.com/GeltraxGT/Living-talk.git
+cd Living-talk
+npm install   # once — installs `ws`, the only dependency
+npm start     # live town with real players at http://localhost:4780
+```
+Bots-only, no backend at all: `npm run static` (serves the game folder
+at http://localhost:8000). When Restless is published to npm, the
+vendored imports swap to `@restless/*` from npm — the wire protocol is
+the same v1.
 
 Offline (no backend, static only): serve the `game/` folder with any
 static server — e.g. `cd game && python3 -m http.server 8000`, then open
@@ -159,14 +166,14 @@ what walks into town. Reopen the screen any time from town — a look
 change is a `setLook` action and everyone sees it live.
 
 ## Structure — complete package (built 2026-12-17 by a 4-lane swarm)
-- `game/index.html` — the game shell: HUD, chat, character creation, game loop. Imports the modules below when served; falls back to compact inline builders if opened as a file, so it still works offline with bots.
+- `game/index.html` — the game shell: HUD, chat, character creation, game loop. Imports the modules below when served over http (a plain static server works, bots included); double-clicking the file does not work — browsers block ES modules from `file://`, and the page says so instead of sitting dead.
 - `game/src/town.js` — 3D town: plaza, fountain, 8 buildings with windows/doors/roofs, trees, benches, lamps, café terrace, park, procedural ground textures, colliders, hangout spots
 - `game/src/characters.js` — low-poly male/female characters: walk/idle/wave animation, cosmetics, name labels, 9 presets (Forest/Sunset/Ocean/Berry/Baddie/Cool/Gang/Slim/Chubby); real low-poly hands (palm, four two-segment fingers, thumb, per-finger curl) on wrist pivots `handL` / `handR`
 - `game/src/ui.js` + `game/assets/icons/*.svg` (19 icons) — proper SVG icons for all UI chrome (reactions, spots, gender, send, topic, players); emoji only inside chat message text
 - `game/src/ui.js` + `game/assets/icons/*.svg` (19 icons) — proper SVG icons for all UI chrome (reactions, spots, gender, send, topic, players); emoji only inside chat message text
 - `game/src/net.js` — live multiplayer connector (`connectLive`, token + ws path); the page imports it when served from the server
 - `server/` — Restless multiplayer server (port 4780) + its README
-- `package.json` — `{name: "living-talk", version: "0.1.0", private: true}`; `npm start` runs the server, no dependencies
+- `package.json` — `{name: "living-talk", version: "0.1.0", private: true}`; `npm start` runs the server, one dependency (`ws`); `npm run static` serves the game folder with bots only
 - `docs/` — game design, spec, notes, UI integration guide
 
 ## Status
@@ -176,9 +183,11 @@ change is a `setLook` action and everyone sees it live.
 - [x] Character creation — Male / Female, 8 skins, 8 hair styles + colours, 10 tops, 8 bottoms, 5 hats, face, body + height, accessories; 9 presets; side-by-side live preview
 - [x] Real multiplayer server — Restless Protocol, live `town`, verified with 2 clients
 - [x] Complete package — 4-lane swarm: modular town / characters / SVG UI icons / net + packaging, integrated into `game/index.html`, full check green (see GOAL.md)
-- [ ] Hands & gestures — real low-poly hands + 8 gestures (keys 1–8); placement audit done (`/tmp/lt-placement-audit.md`, 3 bugs + minors found — fix list in the audit); **verify at integration** that keys, reaction mapping and the creation "try a gesture" row landed
-- [ ] Live demo / deploy (public host + published Restless npm packages)
+- [x] Hands & gestures — real low-poly hands + 8 gestures (keys 1–8), verified live in a real browser (wave / thumbs-up / heart / dance all readable)
+- [x] Low-memory, no-backend pass — only name + look stored (314 bytes, localStorage); verified on a plain static server
+- [x] Pushed to GitHub — public `GeltraxGT/Living-talk`, self-contained: a fresh clone runs with `npm install` + `npm start`
+- [ ] Live demo / deploy (GitHub Pages workflow prepared in `.github/workflows/pages.yml`; Pages not yet turned on — bots only there, live players still need the Node server somewhere)
 
 ## Notes
 - Name as given: "Livign talk" — taken as **Living Talk**.
-- No repo / deploy target chosen yet.
+- Repo: public `GeltraxGT/Living-talk` — https://github.com/GeltraxGT/Living-talk

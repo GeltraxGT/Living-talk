@@ -9,20 +9,25 @@
 // Then: http://localhost:4780  — open it in two tabs / two browsers to
 //       see two real players in the same town.
 //
-// Wiring: uses the built Restless Protocol packages in
-// ~/workspace/restless-fresh (packages/server, client, protocol).
-// When Restless is published to npm, swap these imports for
-// "@restless/server" from npm — the wire protocol is the same v1.
+// Wiring: Restless Protocol is VENDORED into this repo, so a fresh clone
+// works with nothing else checked out:
+//   server/vendor/restless-server.mjs  — built @restless/server (v1 wire)
+//   server/vendor/restless-protocol.mjs — built @restless/protocol
+//   game/vendor/client/src/index.js    — built @restless/client (browser)
+//   game/vendor/protocol/src/index.js  — built @restless/protocol (browser)
+// Source of truth stays in ~/workspace/restless-fresh; when Restless is
+// published to npm, swap these for "@restless/*" from npm — the wire
+// protocol is the same v1. The only runtime dependency is `ws`
+// (npm install once).
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRestlessServer } from '../../restless-fresh/packages/server/dist/src/index.js';
+import { createRestlessServer } from './vendor/restless-server.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)); // Living-Talk/server
 const root = join(here, '..'); // Living-Talk
-const restlessRoot = join(here, '..', '..', 'restless-fresh');
 
 const PORT = Number(process.env.PORT ?? 4780);
 const TOKEN = 'living-talk';
@@ -195,8 +200,8 @@ async function serveFile(res, file) {
   } catch { return false; }
 }
 const vendorRoots = {
-  client: join(restlessRoot, 'packages', 'client', 'dist'),
-  protocol: join(restlessRoot, 'packages', 'protocol', 'dist'),
+  client: join(root, 'game', 'vendor', 'client'),
+  protocol: join(root, 'game', 'vendor', 'protocol'),
 };
 
 const httpServer = createServer(async (req, res) => {
@@ -222,7 +227,9 @@ const httpServer = createServer(async (req, res) => {
     if (file.startsWith(vroot) && (await serveFile(res, file))) return;
   }
   // Vendored Three.js (game/vendor/three.module.js, MIT) — the game must
-  // not depend on a CDN at runtime. Served here; file:// opens it directly.
+  // not depend on a CDN at runtime. Served here; file:// does NOT work
+  // (browsers block ES modules from file://) — use this server or
+  // `npm run static` instead.
   if (path === '/vendor/three.module.js') {
     if (await serveFile(res, join(root, 'game', 'vendor', 'three.module.js'))) return;
   }
